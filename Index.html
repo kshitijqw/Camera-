@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic IoT Controller & Video Hub</title>
+    <style>
+        :root{--bg:#09090e;--panel:#111118;--border:#1b1b2a;--accent:#00e5ff;--accent2:#ff0055;--accent3:#ffaa00;--accent4:#7209b7;--text:#e2e2ff;--dim:#4a4a6a;--success:#00ff66;--danger:#ff3333;}
+        *{margin:0;padding:0;box-sizing:border-box;}
+        body{background:var(--bg);color:var(--text);font-family:monospace;min-height:100vh;}
+        .container{max-width:480px;margin:0 auto;padding:16px;}
+        .header{text-align:center;padding:20px 0 16px;border-bottom:1px dashed var(--border);margin-bottom:16px;}
+        .header h1{font-size:1.3rem;font-weight:900;letter-spacing:2px;color:var(--accent);}
+        .header p{font-size:0.68rem;color:var(--dim);margin-top:4px;}
+        
+        .mode-tabs{display:flex;gap:8px;margin-bottom:16px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:6px;}
+        .mode-tab{flex:1;padding:12px 10px;border:none;border-radius:6px;background:transparent;color:var(--dim);font-family:monospace;font-size:0.7rem;cursor:pointer;text-align:center;transition:all 0.2s ease;}
+        .mode-tab.active{background:var(--accent);color:var(--bg);font-weight:700;}
+        
+        .page-view{display:none;}
+        .page-view.active-view{display:block !important;}
+        
+        .status-bar{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--panel);border:1px solid var(--border);border-radius:8px;margin-bottom:12px;font-size:0.72rem;}
+        .status-dot{width:8px;height:8px;border-radius:50%;background:var(--danger);flex-shrink:0;}
+        .status-dot.connected{background:var(--success);}
+        .status-dot.waiting{background:var(--accent3);}
+        .section{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:12px;}
+        .section-title{font-size:0.65rem;letter-spacing:2px;color:var(--dim);margin-bottom:12px;font-weight:700;}
+        .room-row{display:flex;gap:8px;margin-bottom:12px;}
+        .room-input{flex:1;padding:12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:monospace;font-size:0.85rem;outline:none;}
+        .room-btn{padding:12px 16px;background:var(--accent);border:none;border-radius:8px;color:var(--bg);font-size:0.7rem;font-weight:700;cursor:pointer;}
+        .all-off-btn{width:100%;padding:14px;border:1px solid var(--accent2);border-radius:8px;background:rgba(255,0,85,0.05);color:var(--accent2);font-size:0.75rem;cursor:pointer;margin-bottom:12px;font-weight:700;}
+        .slider-label{display:flex;justify-content:space-between;margin-bottom:8px;font-size:0.75rem;}
+        .slider-val{color:var(--accent);font-size:0.9rem;}
+        input[type=range]{-webkit-appearance:none;width:100%;height:4px;border-radius:2px;background:var(--border);outline:none;margin-bottom:8px;}
+        input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--accent);cursor:pointer;}
+        .servo-presets{display:flex;gap:6px;}
+        .preset-btn{flex:1;padding:8px 4px;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--dim);font-size:0.72rem;cursor:pointer;}
+        .stepper-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+        .step-btn{padding:14px 8px;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--text);font-size:0.8rem;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;}
+        .step-btn .arrow{font-size:1.4rem;}
+        .step-info{text-align:center;font-size:0.7rem;color:var(--dim);margin-top:8px;}
+        .step-count{color:var(--accent4);font-weight:700;}
+        .buzzer-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+        .buzz-btn{padding:12px 8px;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--dim);font-size:0.72rem;cursor:pointer;text-align:center;}
+        .led-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+        .led-btn{aspect-ratio:1;border:1px solid var(--border);border-radius:8px;background:transparent;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:0.65rem;color:var(--dim);}
+        .led-circle{width:18px;height:18px;border-radius:50%;border:2px solid var(--border);}
+        .led-btn.on .led-circle{border-color:var(--accent2);background:var(--accent2);box-shadow:0 0 12px var(--accent2);}
+        .led-btn.on{color:var(--accent2);border-color:var(--accent2);}
+        .log-box{background:#05050a;border:1px solid var(--border);border-radius:8px;padding:10px;height:120px;overflow-y:auto;font-size:0.68rem;color:var(--dim);}
+        .log-entry.sent{color:var(--accent);}
+        .log-entry.recv{color:var(--success);}
+        .log-entry.err{color:var(--danger);}
+        .connect-btn{width:100%;padding:16px;border:1px solid var(--accent);border-radius:10px;background:rgba(0,229,255,0.05);color:var(--accent);font-size:0.8rem;cursor:pointer;margin-bottom:12px;font-weight:700;}
+        .connect-btn:disabled{opacity:0.4;cursor:not-allowed;}
+        .info-box{background:rgba(0,229,255,0.03);border:1px solid rgba(0,229,255,0.15);border-radius:8px;padding:12px;font-size:0.72rem;line-height:1.6;color:var(--dim);margin-bottom:12px;}
+        .info-box strong{color:var(--accent);}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>NEW IOT DISCOVERY PROJECT</h1>
+            <p>ISOLATED PIPELINE HUB // v1.0</p>
+        </div>
+        
+        <div class="mode-tabs">
+            <button id="btn-view-ctrl" class="mode-tab active" onclick="activatePanel('controller')">📱 CONTROLLER<br><small>PHONE 1</small></button>
+            <button id="btn-view-bridge" class="mode-tab" onclick="activatePanel('bridge')">🔌 USB BRIDGE<br><small>PHONE 2</small></button>
+        </div>
+
+        <div id="panel-controller" class="page-view active-view">
+            <div class="section">
+                <div class="section-title">🎥 CAMERA FEED STREAM</div>
+                <video id="webcam-feed" autoplay playsinline muted style="width: 100%; border-radius: 8px; background: #05050a; border: 1px solid var(--border); transform: scaleX(-1);"></video>
+                <div class="room-row" style="margin-top: 10px;">
+                    <button class="room-btn" style="flex: 1;" onclick="startCamera('user')">📸 FRONT</button>
+                    <button class="room-btn" style="flex: 1; background: var(--accent4); color: white;" onclick="startCamera('environment')">🔄 REAR</button>
+                    <button class="room-btn" style="background: var(--danger); color: white;" onclick="stopCamera()">🛑 OFF</button>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">DATABASE IDENTITY LINK</div>
+                <div class="room-row">
+                    <input type="text" class="room-input" id="ctrl-room" value="newproject77">
+                    <button class="room-btn" onclick="initializeDatabaseLink('ctrl')">INITIALIZE</button>
+                </div>
+                <div class="status-bar">
+                    <div class="status-dot" id="ctrl-dot"></div>
+                    <div id="ctrl-txt">Stream detached</div>
+                </div>
+            </div>
+            
+            <button class="all-off-btn" onclick="sendDataPackage('ALL_OFF')">⚠ EMERGENCY ABORT — ALL STREAMS OFF</button>
+            
+            <div class="section">
+                <div class="section-title">🔧 POSITION SERVO</div>
+                <div class="slider-label"><span>TARGET POSITION</span><span class="slider-val" id="servo-val">90°</span></div>
+                <input type="range" min="0" max="180" value="90" id="servo-slider" oninput="processServoInput(this.value)">
+                <div class="servo-presets">
+                    <button class="preset-btn" onclick="jumpToAngle(0)">0°</button>
+                    <button class="preset-btn" onclick="jumpToAngle(45)">45°</button>
+                    <button class="preset-btn" onclick="jumpToAngle(90)">90°</button>
+                    <button class="preset-btn" onclick="jumpToAngle(135)">135°</button>
+                    <button class="preset-btn" onclick="jumpToAngle(180)">180°</button>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">⚙ INDEX STEPPER</div>
+                <div class="stepper-controls">
+                    <button class="step-btn" onclick="executeStep('CW',1)"><span class="arrow">↻</span>STEP +1</button>
+                    <button class="step-btn" onclick="executeStep('CCW',1)"><span class="arrow">↺</span>STEP -1</button>
+                    <button class="step-btn" onclick="executeStep('CW',10)"><span class="arrow">↻</span>JUMP +10</button>
+                    <button class="step-btn" onclick="executeStep('CCW',10)"><span class="arrow">↺</span>JUMP -10</button>
+                </div>
+                <div class="step-info">ACCUMULATED MATRIX POSITION: <span class="step-count" id="step-pos">0</span></div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">🔊 PIEZO FREQUENCY PRESETS</div>
+                <div class="buzzer-grid">
+                    <button class="buzz-btn" onclick="sendDataPackage('BUZZ_SHORT')">📳 CLICK</button>
+                    <button class="buzz-btn" onclick="sendDataPackage('BUZZ_LONG')">📢 PULSE</button>
+                    <button class="buzz-btn" onclick="sendDataPackage('BUZZ_SOS')">🚨 ALERT</button>
+                    <button class="buzz-btn" onclick="sendDataPackage('BUZZ_MELODY')">🎵 TONE</button>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">💡 RELAY / LED LOGIC ARRAYS</div>
+                <div class="led-grid">
+                    <button class="led-btn" id="led1-btn" onclick="toggleLEDStatus(1)"><div class="led-circle"></div>CH 1</button>
+                    <button class="led-btn" id="led2-btn" onclick="toggleLEDStatus(2)"><div class="led-circle"></div>CH 2</button>
+                    <button class="led-btn" id="led3-btn" onclick="toggleLEDStatus(3)"><div class="led-circle"></div>CH 3</button>
+                    <button class="led-btn" id="led4-btn" onclick="toggleLEDStatus(4)"><div class="led-circle"></div>CH 4</button>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">OUTBOUND PIPELINE MONITOR</div>
+                <div class="log-box" id="ctrl-log"></div>
+            </div>
+        </div>
+
+        <div id="panel-bridge" class="page-view">
+            <div class="info-box">
+                <strong>NEW SYSTEM INITIALIZATION HINTS:</strong><br>
+                • Run this layout specifically on <strong>Phone 2</strong>.<br>
+                • Keep your hardware configuration cleanly wired via OTG.<br>
+                • Confirm that browser hardware isolation permits WebUSB claims.
+            </div>
+            
+            <div class="section">
+                <div class="section-title">DATABASE SYNCHRONIZATION SETTINGS</div>
+                <div class="room-row">
+                    <input type="text" class="room-input" id="bridge-room" value="newproject77">
+                    <button class="room-btn" onclick="initializeDatabaseLink('bridge')">SYNC</button>
+                </div>
+                <div class="status-bar">
+                    <div class="status-dot" id="bridge-dot"></div>
+                    <div id="bridge-txt">Sync idle</div>
+                </div>
+            </div>
+            
+            <button class="connect-btn" id="arduino-btn" onclick="connectArduinoHardware()">🔌 ACCESS LOCAL USB HARDWARE CHANNEL</button>
+            <div class="status-bar">
+                <div class="status-dot" id="usb-dot"></div>
+                <div id="usb-txt">SERIAL STATUS: Channel Offline</div>
+            </div>
+            
+            <div class="section">
+                <div class="section-title">REALTIME TRANSCEIVER CONSOLE LOG</div>
+                <div class="log-box" id="bridge-log"></div>
+            </div>
+        </div>
+                      </div>
+                          <script>
+        // Secure, isolated pipeline configuration properties
+        var SUPABASE_URL='https://ipxsreeoviaoboqoyqpc.supabase.co';
+        var SUPABASE_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlweHNyZWVvdmlhb2JvcW95cXBjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA5NTExNTgsImV4cCI6MjA5NjUyNzE1OH0.wglrgt6RiZZ_SAaoGdhX4jp-ihwxeI_gFy0Wu8kgyXY';
+        
+        var ledStates=[false,false,false,false];
+        var stepPos=0;
+        var usbDevice=null;
+        var epIn=null, epOut=null, activeInterface=null;
+        var servoTimer=null, pollTimer=null;
+        var databaseConnected=false;
+        var lastTimestamp=0;
+        var assignedRole='';
+        var activeVideoStream=null;
+
+        // Visual layout panel tab management
+        function activatePanel(targetPanel){
+            var ctrlBtn = document.getElementById('btn-view-ctrl');
+            var bridgeBtn = document.getElementById('btn-view-bridge');
+            var ctrlView = document.getElementById('panel-controller');
+            var bridgeView = document.getElementById('panel-bridge');
+
+            if(targetPanel === 'controller') {
+                ctrlBtn.classList.add('active');
+                bridgeBtn.classList.remove('active');
+                ctrlView.classList.add('active-view');
+                bridgeView.classList.remove('active-view');
+            } else if(targetPanel === 'bridge') {
+                bridgeBtn.classList.add('active');
+                ctrlBtn.classList.remove('active');
+                bridgeView.classList.add('active-view');
+                ctrlView.classList.remove('active-view');
+            }
+        }
+
+        // Secure Camera Stream Handler
+        async function startCamera(facingModeValue) {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                alert("The media framework is restricted or unencrypted on this link profile.");
+                return;
+            }
+            stopCamera();
+            try {
+                var specs = {
+                    video: { facingMode: facingModeValue, width: { ideal: 640 }, height: { ideal: 480 } },
+                    audio: false
+                };
+                activeVideoStream = await navigator.mediaDevices.getUserMedia(specs);
+                var element = document.getElementById('webcam-feed');
+                element.srcObject = activeVideoStream;
+                element.style.transform = (facingModeValue === 'user') ? "scaleX(-1)" : "scaleX(1)";
+            } catch (err) {
+                alert("Camera acquisition failure: " + err.message);
+            }
+        }
+
+        function stopCamera() {
+            if (activeVideoStream) {
+                activeVideoStream.getTracks().forEach(function(track) { track.stop(); });
+                activeVideoStream = null;
+            }
+            var element = document.getElementById('webcam-feed');
+            if (element) { element.srcObject = null; }
+        }
+        
+        function formatHeaders(){return{'Content-Type':'application/json','apikey':SUPABASE_KEY,'Authorization':'Bearer '+SUPABASE_KEY};}
+
+        // Database Event Pipeline
+        async function initializeDatabaseLink(role){
+            assignedRole=role;
+            var dotId=role==='ctrl'?'ctrl-dot':'bridge-dot';
+            var txtId=role==='ctrl'?'ctrl-txt':'bridge-txt';
+            var logId=role==='ctrl'?'ctrl-log':'bridge-log';
+            updateStatusDisplay(dotId,'waiting',txtId,'Connecting...');
+            
+            try{
+                var res=await fetch(SUPABASE_URL+'/rest/v1/commands?id=eq.1',{headers:formatHeaders()});
+                var data=await res.json();
+                if(data&&data.length>0){
+                    databaseConnected=true;
+                    updateStatusDisplay(dotId,'connected',txtId,'Ready');
+                    addLogEntry(logId,'recv','Project channel initialized successfully.');
+                    if(role==='bridge'){
+                        if(pollTimer) clearInterval(pollTimer);
+                        pollTimer=setInterval(fetchDatabaseCommands, 50);
+                    }
+                }else{
+                    updateStatusDisplay(dotId,'',txtId,'Config Error');
+                    addLogEntry(logId,'err','Target registry channel entry missing.');
+                }
+            }catch(e){updateStatusDisplay(dotId,'',txtId,'Link Fail');addLogEntry(logId,'err','Network error: '+e.message);}
+        }
+
+        async function fetchDatabaseCommands(){
+            try{
+                var res=await fetch(SUPABASE_URL+'/rest/v1/commands?id=eq.1&select=cmd,ts',{headers:formatHeaders()});
+                var data=await res.json();
+                if(data&&data[0]&&data[0].ts!==lastTimestamp&&data[0].cmd){
+                    lastTimestamp=data[0].ts;
+                    var commandStr=data[0].cmd;
+                    addLogEntry('bridge-log','recv','Stream event caught: '+commandStr);
+                    writeToSerialEndpoint(commandStr);
+                }
+            }catch(e){}
+        }
+
+        async function sendDataPackage(cmd){
+            if(!databaseConnected){addLogEntry('ctrl-log','err','No data route established.');return;}
+            try{
+                await fetch(SUPABASE_URL+'/rest/v1/commands?id=eq.1',{
+                    method:'PATCH',
+                    headers:formatHeaders(),
+                    body:JSON.stringify({cmd:cmd,ts:Date.now()})
+                });
+                addLogEntry('ctrl-log','sent','Pushed: '+cmd);
+            }catch(e){addLogEntry('ctrl-log','err','Data routing failure.');}
+        }
+
+        // UI Event Interpreters
+        function processServoInput(val){document.getElementById('servo-val').textContent=val+'°';clearTimeout(servoTimer);servoTimer=setTimeout(function(){sendDataPackage('SERVO_'+val);},100);}
+        function jumpToAngle(val){document.getElementById('servo-slider').value=val;processServoInput(val);}
+        function executeStep(dir,amount){stepPos+=(dir==='CW'?amount:-amount);document.getElementById('step-pos').textContent=stepPos;sendDataPackage('STEP_'+dir+'_'+amount);}
+        
+        function toggleLEDStatus(n){
+            ledStates[n-1]=!ledStates[n-1];
+            document.getElementById('led'+n+'-btn').classList.toggle('on',ledStates[n-1]);
+            sendDataPackage('LED'+n+'_'+(ledStates[n-1]?'ON':'OFF'));
+        }
+
+        // WebUSB Serial Infrastructure Engine
+        async function connectArduinoHardware() {
+            if (!('usb' in navigator)) {
+                addLogEntry('bridge-log', 'err', 'WebUSB API unavailable.');
+                return;
+            }
+            try {
+                usbDevice = await navigator.usb.requestDevice({ filters: [] });
+                await usbDevice.open();
+                
+                if (usbDevice.configuration === null) {
+                    await usbDevice.selectConfiguration(1);
+                }
+                
+                let detected = false;
+                for (const iface of usbDevice.configuration.interfaces) {
+                    for (const alt of iface.alternates) {
+                        let tempIn = null, tempOut = null;
+                        for (const ep of alt.endpoints) {
+                            if (ep.type === 'bulk') {
+                                if (ep.direction === 'in') tempIn = ep;
+                                if (ep.direction === 'out') tempOut = ep;
+                            }
+                        }
+                        if (tempIn !== null && tempOut !== null) {
+                            activeInterface = iface.interfaceNumber;
+                            epIn = tempIn.endpointNumber;
+                            epOut = tempOut.endpointNumber;
+                            detected = true;
+                            break;
+                        }
+                    }
+                    if (detected) break;
+                }
+
+                if (!detected) throw new Error("Could not map interface structures.");
+
+                await usbDevice.claimInterface(activeInterface);
+                try {
+                    await usbDevice.controlTransferOut({
+                        'requestType': 'class','recipient': 'interface','request': 0x22,'value': 0x03,'index': activeInterface       
+                    });
+                } catch(e) {}
+
+                document.getElementById('usb-dot').className = 'status-dot connected';
+                document.getElementById('usb-txt').textContent = 'SERIAL STATUS: Connected Device';
+                document.getElementById('arduino-btn').textContent = 'CHANNEL ESTABLISHED';
+                document.getElementById('arduino-btn').disabled = true;
+                
+                addLogEntry('bridge-log', 'recv', `USB Linked. Interface: ${activeInterface} (In:${epIn}, Out:${epOut})`);
+                readFromSerialEndpoint();
+            } catch (err) {
+                addLogEntry('bridge-log', 'err', 'Connection Refused: ' + err.message);
+            }
+        }
+
+        async function readFromSerialEndpoint() {
+            var decoder = new TextDecoder();
+            try {
+                while (usbDevice && usbDevice.opened) {
+                    var result = await usbDevice.transferIn(epIn, 64);
+                    if (result.status === 'ok') {
+                        var t = decoder.decode(result.data).trim();
+                        if (t) addLogEntry('bridge-log', 'recv', 'MCU Callback: ' + t);
+                    }
+                }
+            } catch (err) {
+                if (usbDevice && usbDevice.opened) addLogEntry('bridge-log', 'err', 'Read exception occurred.');
+            }
+        }
+
+        async function writeToSerialEndpoint(cmd) {
+            if (!usbDevice || !usbDevice.opened) return;
+            try {
+                var encoder = new TextEncoder();
+                var data = encoder.encode(cmd + '\r\n'); 
+                await usbDevice.transferOut(epOut, data);
+                addLogEntry('bridge-log', 'sent', 'Serial Tx Success: ' + cmd);
+            } catch (err) {
+                addLogEntry('bridge-log', 'err', 'Serial Tx dropped.');
+                document.getElementById('usb-dot').className = 'status-dot';
+                document.getElementById('usb-txt').textContent = 'SERIAL STATUS: Channel Offline';
+                document.getElementById('arduino-btn').textContent = '🔌 ACCESS LOCAL USB HARDWARE CHANNEL';
+                document.getElementById('arduino-btn').disabled = false;
+            }
+        }
+
+        function updateStatusDisplay(dotId,cls,txtId,txt){document.getElementById(dotId).className='status-dot'+(cls?' '+cls:'');document.getElementById(txtId).textContent=txt;}
+        function addLogEntry(logId,type,msg){var box=document.getElementById(logId);if(!box)return;var time=new Date().toLocaleTimeString('en',{hour12:false});var div=document.createElement('div');div.className='log-entry '+type;div.textContent='['+time+'] '+msg;box.appendChild(div);box.scrollTop=box.scrollHeight;}
+        
+        document.querySelector('.all-off-btn').addEventListener('click',function(){
+            ledStates=[false,false,false,false];
+            for(var i=1;i<=4;i++) document.getElementById('led'+i+'-btn').classList.remove('on');
+            stepPos=0; document.getElementById('step-pos').textContent='0';
+            sendDataPackage('ALL_OFF');
+        });
+    </script>
+</body>
+</html>
